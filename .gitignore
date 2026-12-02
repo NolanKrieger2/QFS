@@ -1,0 +1,16 @@
+# Build output
+*.o
+*.a
+*.so
+*.out
+*.d
+build/
+
+# Disk images
+*.img
+
+# Editor / OS
+.vscode/
+.idea/
+*.swp
+.DS_Store
