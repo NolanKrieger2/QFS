@@ -2,7 +2,7 @@
 ** read_file.c -- Copy a file out of a QFS-T image
 **
 ** CSC310 Operating Systems -- QFS-T starter code
-** Author:  Nolan Krieger
+** Author:  Nolan Krieger,  Sahana Sathyanarayanan
 ** Date:    December 6, 2026
 **
 ** PROVIDED, COMPLETE. This program only handles the command line;

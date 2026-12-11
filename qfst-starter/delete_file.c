@@ -2,7 +2,7 @@
 ** delete_file.c -- Delete a file from a QFS-T image
 **
 ** CSC310 Operating Systems -- QFS-T starter code
-** Author:  Nolan Krieger
+** Author:  Nolan Krieger,  Sahana Sathyanarayanan
 ** Date:    December 6, 2026
 **
 ** PROVIDED, COMPLETE. This program only handles the command line;

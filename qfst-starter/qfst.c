@@ -2,7 +2,7 @@
 ** qfst.c -- The QFS-T core library
 **
 ** CSC310 Operating Systems -- QFS-T (QFS version 2) starter code
-** Author:  Nolan Krieger
+** Author:  Nolan Krieger, Sahana Sathyanarayanan
 ** Date:    December 6, 2026
 **
 ** See qfst.h for what each function does. The comments here explain how.
@@ -596,54 +596,58 @@ int qfst_add(qfst *fs, const char *name, const uint8_t *data,
 
 /*
 ** TODO: qfst_delete (spec "Operations: Delete a file"; used by
-** delete_file).
+** delete_file). : Sahana
 ** Find the in-use file (-ENOENT if none) and get its chain (return the
 ** error if it's damaged, changing nothing). Write 0xE5 over the FIRST
 ** BYTE ONLY of its entry and write the entry FIRST; then set each block's
 ** FAT entry to 0x0000, add n to available_blocks and 1 to
 ** available_direntries, and set fs->dirty. Data blocks are not touched.
 */
+
 int qfst_delete(qfst *fs, const char *name)
 {
-    qfst_direntry e;
-    int idx = qfst_find(fs, name, &e);
-    if (idx < 0)
-        return idx;                           /* -ENOENT or a read error */
-
-    /* Get the chain before changing anything: if it's damaged we don't
-    ** know which blocks are this file's, so delete nothing. */
-    uint16_t *chain;
+     qfst_direntry e;
+     int i = qfst_find(fs, name, &e);
+    if (i < 0){ 
+        return i;
+    }
+    
+    uint16_t *blocks;
     uint32_t n;
-    int rc = qfst_chain(fs, &e, &chain, &n);
-    if (rc < 0)
-        return rc;
-
-    /*
-    ** Directory entry FIRST. Only the first byte changes to 0xE5; the
-    ** other 31 bytes are written back exactly as they were read, which
-    ** keeps the rest of the name, the start, and the size for undelete.
-    */
-    e.filename[0] = (char)QFST_ENTRY_DELETED;
-    rc = qfst_write_entry(fs, idx, &e);
+    int rc = qfst_chain(fs, &e, &blocks, &n);
     if (rc < 0) {
-        free(chain);
         return rc;
     }
 
-    /* Then free the chain in the FAT and update both counts. These reach
-    ** the image at qfst_close (or qfst_sync). Data blocks aren't touched. */
-    for (uint32_t i = 0; i < n; i++)
-        fs->fat[chain[i]] = QFST_FAT_FREE;
-    fs->sb.available_blocks += (uint16_t)n;
-    fs->sb.available_direntries += 1;
-    fs->dirty = 1;
+    e.filename[0] = (char)QFST_ENTRY_DELETED;
+    rc = qfst_write_entry(fs, i, &e);
 
-    free(chain);
-    return 0;
+    if (rc == 0 && fflush(fs->fp) != 0) {
+        rc = -EIO;
+    }
+
+    if (rc == 0) {
+        for(uint32_t k =0; k < n; k++) {
+            fs->fat[blocks[k]] = QFST_FAT_FREE;
+        }
+        fs->sb.available_blocks += n;
+        fs->sb.available_direntries ++;
+        fs->dirty = 1;
+    }
+
+    free(blocks);
+    return rc;
+    
+    
+   
+    
+
+   
+
 }
 
 /*
-** TODO: qfst_undelete (spec "Undelete"; used by undelete_file).
+** TODO: qfst_undelete (spec "Undelete"; used by undelete_file): Sahana
 ** 1. -EINVAL if the name isn't valid; -EEXIST if it's in use.
 ** 2. In table order, look at deleted entries (first byte 0xE5) whose
 **    name is the same length as `name` and matches it after the first
@@ -657,86 +661,59 @@ int qfst_delete(qfst *fs, const char *name)
 **    available_direntries. Return the entry's index.
 ** 5. Otherwise return -EBUSY if some entry matched, else -ENOENT.
 */
+
 int qfst_undelete(qfst *fs, const char *name)
 {
-    /* Step 1: the name must be valid and not already in use. */
+    qfst_direntry e;
     if (!qfst_name_valid(name))
         return -EINVAL;
-    qfst_direntry e;
     int rc = qfst_find(fs, name, &e);
     if (rc >= 0)
         return -EEXIST;
     if (rc != -ENOENT)
-        return rc;                            /* a read error */
+        return rc;                      /* a read failed */
 
     size_t len = strlen(name);
-    uint32_t N = fs->sb.total_blocks;
-    int matched = 0;      /* did any deleted entry match the name? */
-
+    int matched = 0;
     for (int i = 0; i < QFST_NUM_ENTRIES; i++) {
         rc = qfst_read_entry(fs, i, &e);
         if (rc < 0)
             return rc;
-
-        /*
-        ** Step 2: a deleted entry whose name has the same length and
-        ** matches after the first character (that byte is now 0xE5, so
-        ** it can't be compared). strnlen can't run past a 23-byte name
-        ** with no NUL; such a name is 23 long and never matches.
-        */
-        if ((unsigned char)e.filename[0] != QFST_ENTRY_DELETED)
-            continue;
-        if (strnlen(e.filename, sizeof(e.filename)) != len ||
+        /* Same length, and the same after the overwritten first byte. */
+        if ((unsigned char)e.filename[0] != QFST_ENTRY_DELETED ||
+            strnlen(e.filename, sizeof(e.filename)) != len ||
             memcmp(e.filename + 1, name + 1, len - 1) != 0)
             continue;
         matched = 1;
 
-        /*
-        ** Step 3: can it be undeleted? An empty file always can. Otherwise
-        ** we assume the file was contiguous: blocks s .. s+n-1 must be
-        ** real blocks (1 <= s, s+n <= N) and all free in the FAT.
-        */
-        uint32_t n = qfst_blocks_needed(fs, e.file_size);
         uint32_t s = e.starting_block;
+        uint32_t n = qfst_blocks_needed(fs, e.file_size);
         if (n > 0) {
-            if (s < 1 || s + n > N)
+            if (s < 1 || s + n > fs->sb.total_blocks)
                 continue;
-            int all_free = 1;
-            for (uint32_t b = s; b < s + n; b++) {
-                if (fs->fat[b] != QFST_FAT_FREE) {
-                    all_free = 0;
-                    break;
-                }
-            }
-            if (!all_free)
-                continue;                     /* reused: try the next one */
-
-            /* Step 4: FAT first (s -> s+1 -> ... -> 0xFFFF) and sync, so a
-            ** crash before the entry is written only leaves lost blocks. */
-            uint32_t last = s + n - 1;
-            for (uint32_t b = s; b < last; b++)
-                fs->fat[b] = (uint16_t)(b + 1);   /* points to the next */
-            fs->fat[last] = QFST_FAT_END;         /* last block */
-            fs->sb.available_blocks -= (uint16_t)n;
-            fs->dirty = 1;
-            rc = qfst_sync(fs);
-            if (rc < 0)
-                return rc;
+            uint32_t k = 0;
+            while (k < n && fs->fat[s + k] == QFST_FAT_FREE)
+                k++;
+            if (k < n)
+                continue;               /* reused: try a later entry */
         }
 
-        /* Then put back the first character the user gave and write the
-        ** entry; the other 31 bytes were never changed by delete. */
+        /* FAT first, so the entry never points at free blocks. */
+        for (uint32_t k = 0; k < n; k++)
+            fs->fat[s + k] = (k + 1 < n) ? s + k + 1 : QFST_FAT_END;
+        fs->sb.available_blocks -= n;
+        fs->dirty = 1;
+        rc = qfst_sync(fs);
+        if (rc < 0)
+            return rc;
+
         e.filename[0] = name[0];
         rc = qfst_write_entry(fs, i, &e);
         if (rc < 0)
             return rc;
-        fs->sb.available_direntries -= 1;
-        fs->dirty = 1;
+        fs->sb.available_direntries--;
+        fs->dirty = 1;                  /* written by qfst_close */
         return i;
     }
-
-    /* Step 5: nothing was changed. Say why. */
-    if (matched)
-        return -EBUSY;     /* a name matched, but its blocks were reused */
-    return -ENOENT;        /* no deleted entry had that name */
+    return matched ? -EBUSY : -ENOENT;
 }

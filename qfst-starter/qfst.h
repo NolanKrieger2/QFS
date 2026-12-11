@@ -2,7 +2,7 @@
 ** qfst.h -- The QFS-T core library: constants, structures, and functions
 **
 ** CSC310 Operating Systems -- QFS-T (QFS version 2) starter code
-** Author:  Nolan Krieger
+** Author:  Nolan Krieger,  Sahana Sathyanarayanan
 ** Date:    December 6, 2026
 **
 ** Every program in this project is built from its own .c file plus

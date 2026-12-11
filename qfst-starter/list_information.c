@@ -2,7 +2,7 @@
 ** list_information.c -- Print a QFS-T image's superblock and directory
 **
 ** CSC310 Operating Systems -- QFS-T starter code
-** Author:  Nolan Krieger
+** Author:  Nolan Krieger,  Sahana Sathyanarayanan
 ** Date:    December 6, 2026
 **
 ** Usage:   ./list_information <image>

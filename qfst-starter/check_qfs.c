@@ -2,7 +2,7 @@
 ** check_qfs.c -- Check a QFS-T image for consistency (like fsck)
 **
 ** CSC310 Operating Systems -- QFS-T starter code
-** Author:  Nolan Krieger
+** Author:  Nolan Krieger,  Sahana Sathyanarayanan
 ** Date:    December 6, 2026
 **
 ** Usage:   ./check_qfs <image>

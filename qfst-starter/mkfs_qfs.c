@@ -2,7 +2,7 @@
 ** mkfs_qfs.c -- Format a disk image as a QFS-T (version 2) file system
 **
 ** CSC310 Operating Systems -- QFS-T starter code
-** Author:  Nolan Krieger
+** Author:  Nolan Krieger,  Sahana Sathyanarayanan
 ** Date:    December 6, 2026
 **
 ** Usage:   ./mkfs_qfs <image> [<label>]
